@@ -21,8 +21,9 @@ def validate_cache_record(
     expected_fingerprint: str,
     expected_config_hash: str,
     now_epoch: int | None = None,
+    expected_calibration_fingerprint: str | None = None,
 ) -> CacheLookupResult:
-    """Validate cached rewrite entry against active edition fingerprint, config hash, and TTL (TRAP-54)."""
+    """Validate cached rewrite entry against active edition fingerprint, config hash, calibration, TTL (TRAP-54/TRAP-61)."""
     if record is None:
         return CacheLookupResult(
             hit=False,
@@ -30,10 +31,12 @@ def validate_cache_record(
             cache_key=cache_key,
             expected_fingerprint=expected_fingerprint,
             expected_config_hash=expected_config_hash,
+            expected_calibration_fingerprint=expected_calibration_fingerprint,
         )
 
     stored_fp = str(record.get("edition_fingerprint", ""))
     stored_cfg = str(record.get("config_hash", ""))
+    stored_cal = str(record.get("calibration_fingerprint", ""))
     expires_at = int(record.get("expires_at", 0))
     now_ts = int(time.time()) if now_epoch is None else int(now_epoch)
 
@@ -46,6 +49,8 @@ def validate_cache_record(
             expected_config_hash=expected_config_hash,
             stored_fingerprint=stored_fp,
             stored_config_hash=stored_cfg,
+            expected_calibration_fingerprint=expected_calibration_fingerprint,
+            stored_calibration_fingerprint=stored_cal,
         )
 
     if stored_cfg != expected_config_hash:
@@ -57,6 +62,21 @@ def validate_cache_record(
             expected_config_hash=expected_config_hash,
             stored_fingerprint=stored_fp,
             stored_config_hash=stored_cfg,
+            expected_calibration_fingerprint=expected_calibration_fingerprint,
+            stored_calibration_fingerprint=stored_cal,
+        )
+
+    if expected_calibration_fingerprint is not None and stored_cal != expected_calibration_fingerprint:
+        return CacheLookupResult(
+            hit=False,
+            status="STALE_CALIBRATION_FINGERPRINT",
+            cache_key=cache_key,
+            expected_fingerprint=expected_fingerprint,
+            expected_config_hash=expected_config_hash,
+            stored_fingerprint=stored_fp,
+            stored_config_hash=stored_cfg,
+            expected_calibration_fingerprint=expected_calibration_fingerprint,
+            stored_calibration_fingerprint=stored_cal,
         )
 
     if now_ts >= expires_at:
@@ -68,6 +88,8 @@ def validate_cache_record(
             expected_config_hash=expected_config_hash,
             stored_fingerprint=stored_fp,
             stored_config_hash=stored_cfg,
+            expected_calibration_fingerprint=expected_calibration_fingerprint,
+            stored_calibration_fingerprint=stored_cal,
         )
 
     return CacheLookupResult(
@@ -78,6 +100,8 @@ def validate_cache_record(
         expected_config_hash=expected_config_hash,
         stored_fingerprint=stored_fp,
         stored_config_hash=stored_cfg,
+        expected_calibration_fingerprint=expected_calibration_fingerprint,
+        stored_calibration_fingerprint=stored_cal,
         payload=dict(record.get("payload", {})),
     )
 

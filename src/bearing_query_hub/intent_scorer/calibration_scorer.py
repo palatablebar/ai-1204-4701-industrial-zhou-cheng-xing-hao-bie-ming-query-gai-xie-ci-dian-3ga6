@@ -1,13 +1,23 @@
-"""Numerically stable Softmax/LogSumExp (TRAP-31) and temperature-scaled OOD scorer (TRAP-44)."""
+"""Numerically stable Softmax/LogSumExp (TRAP-31) and temperature-scaled OOD scorer (TRAP-44).
+
+TRAP-61 adds per-edition calibration fitting:
+  * temperature scaling still learns from in-domain (ID) labeled samples;
+  * OOD rejection boundaries are learned jointly from ID *and* out-of-domain samples so the
+    abstention frontier moves together with each new lexicon edition;
+  * cold-start shrinkage pulls under-determined fits toward the configured static prior instead
+    of emitting distorted parameters from a handful of observations.
+"""
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 from typing import Sequence
 
 from bearing_query_hub.spec_expander.contracts import ExpansionPlan, RewriteCandidate
 
-from .contracts import CalibrationReport, ScoredCandidate, ScoringResult
+from .contracts import CalibrationReport, OodBoundaryFit, ScoredCandidate, ScoringResult
 
 
 def sanitize_logits(logits: Sequence[float], clamp_limit: float = 500.0) -> list[float]:
@@ -272,3 +282,212 @@ def fit_temperature_scaling(samples: Sequence[dict[str, object]]) -> Calibration
         ece_after=ece_after,
         sample_count=len(id_samples),
     )
+
+
+# ---------------------------------------------------------------------------
+# TRAP-61: per-edition OOD boundary fitting with cold-start prior shrinkage
+# ---------------------------------------------------------------------------
+
+
+def _sample_calibrated_features(
+    raw_logits: Sequence[float],
+    temperature: float,
+    num_bins_for_clamp: float = 500.0,
+) -> tuple[float, float, float]:
+    """Project stored raw candidate logits to the three OOD-gate features under a fixed T.
+
+    Returns ``(top_confidence, entropy, top_margin)`` computed over the candidate-only
+    distribution, matching the scalar gate features consumed by ``score_expansion_plan``.
+    """
+    probs = stable_softmax(list(raw_logits), temperature=temperature, clamp_limit=num_bins_for_clamp)
+    ordered = sorted(probs, reverse=True)
+    top_conf = ordered[0]
+    margin = (ordered[0] - ordered[1]) if len(ordered) > 1 else 1.0
+    entropy = shannon_entropy(probs)
+    return top_conf, entropy, max(0.0, margin)
+
+
+def _shrink_toward_prior(fitted: float, prior: float, effective: float, strength: float) -> float:
+    """Convex shrinkage: fully prior at zero evidence, asymptotically the fit as evidence grows."""
+    weight = max(0.0, effective) / (max(0.0, effective) + max(1e-9, float(strength)))
+    return prior * (1.0 - weight) + fitted * weight
+
+
+def _best_scalar_threshold(
+    id_values: Sequence[float],
+    ood_values: Sequence[float],
+    prior: float,
+    grid: Sequence[float],
+    reject_when_below: bool,
+) -> tuple[float, int]:
+    """Deterministically pick the grid threshold minimizing total OOD-gate misclassifications.
+
+    A confidence/margin gate rejects when the feature is below the threshold; an entropy gate
+    rejects when the feature is above it. Ties resolve toward the configured prior so a weak
+    signal cannot drift the boundary arbitrarily far from the static safe default.
+    """
+    best_threshold = float(prior)
+    best_loss: int | None = None
+    for candidate in grid:
+        if reject_when_below:
+            false_reject = sum(1 for value in id_values if value < candidate)
+            false_accept = sum(1 for value in ood_values if value >= candidate)
+        else:
+            false_reject = sum(1 for value in id_values if value > candidate)
+            false_accept = sum(1 for value in ood_values if value <= candidate)
+        loss = false_reject + false_accept
+        if best_loss is None or loss < best_loss or (
+            loss == best_loss and abs(candidate - prior) < abs(best_threshold - prior)
+        ):
+            best_loss = loss
+            best_threshold = candidate
+    return best_threshold, int(best_loss or 0)
+
+
+def _threshold_grid(start: float, stop: float, steps: int) -> tuple[float, ...]:
+    if steps <= 0:
+        return (float(start),)
+    span = stop - start
+    return tuple(start + span * (idx / steps) for idx in range(steps + 1))
+
+
+def fit_ood_boundaries(
+    samples: Sequence[dict[str, object]],
+    temperature: float,
+    prior_min_confidence: float,
+    prior_max_entropy: float,
+    prior_min_margin: float,
+    min_ood_samples: int = 3,
+    shrink_strength: float = 8.0,
+) -> OodBoundaryFit:
+    """Fit per-edition OOD rejection thresholds using both ID and OOD eval samples (TRAP-61).
+
+    OOD samples are first-class evidence here (never skipped). When fewer than
+    ``min_ood_samples`` OOD observations exist, each fitted threshold is convex-shrunk toward
+    the static prior; with no OOD evidence at all the prior is returned verbatim.
+    """
+    id_samples = [s for s in samples if not s.get("is_ood", False) and int(s.get("true_index", -1)) >= 0]
+    ood_samples = [s for s in samples if bool(s.get("is_ood", False))]
+    id_count, ood_count = len(id_samples), len(ood_samples)
+
+    if ood_count == 0:
+        return OodBoundaryFit(
+            min_confidence=float(prior_min_confidence),
+            max_entropy=float(prior_max_entropy),
+            min_margin=float(prior_min_margin),
+            in_domain_samples=id_count,
+            out_of_domain_samples=0,
+            fit_status="prior_only",
+        )
+
+    id_conf, id_entropy, id_margin = [], [], []
+    for sample in id_samples:
+        conf, entropy, margin = _sample_calibrated_features(
+            [float(x) for x in sample["raw_logits"]],  # type: ignore[index]
+            temperature=temperature,
+        )
+        id_conf.append(conf)
+        id_entropy.append(entropy)
+        id_margin.append(margin)
+
+    ood_conf, ood_entropy, ood_margin = [], [], []
+    for sample in ood_samples:
+        conf, entropy, margin = _sample_calibrated_features(
+            [float(x) for x in sample["raw_logits"]],  # type: ignore[index]
+            temperature=temperature,
+        )
+        ood_conf.append(conf)
+        ood_entropy.append(entropy)
+        ood_margin.append(margin)
+
+    conf_fit, _ = _best_scalar_threshold(
+        id_conf, ood_conf, prior_min_confidence, _threshold_grid(0.05, 0.95, 36), reject_when_below=True
+    )
+    entropy_fit, _ = _best_scalar_threshold(
+        id_entropy, ood_entropy, prior_max_entropy, _threshold_grid(0.0, 2.6, 39), reject_when_below=False
+    )
+    margin_fit, _ = _best_scalar_threshold(
+        id_margin, ood_margin, prior_min_margin, _threshold_grid(0.0, 0.95, 38), reject_when_below=True
+    )
+
+    effective = float(ood_count + min(ood_count, id_count))
+    if ood_count < min_ood_samples:
+        return OodBoundaryFit(
+            min_confidence=_shrink_toward_prior(conf_fit, prior_min_confidence, effective, shrink_strength),
+            max_entropy=_shrink_toward_prior(entropy_fit, prior_max_entropy, effective, shrink_strength),
+            min_margin=_shrink_toward_prior(margin_fit, prior_min_margin, effective, shrink_strength),
+            in_domain_samples=id_count,
+            out_of_domain_samples=ood_count,
+            fit_status="shrunk_to_prior",
+        )
+
+    return OodBoundaryFit(
+        min_confidence=conf_fit,
+        max_entropy=entropy_fit,
+        min_margin=margin_fit,
+        in_domain_samples=id_count,
+        out_of_domain_samples=ood_count,
+        fit_status="fitted",
+    )
+
+
+def fit_temperature_with_prior_shrink(
+    samples: Sequence[dict[str, object]],
+    prior_temperature: float,
+    min_id_samples: int = 6,
+    shrink_strength: float = 8.0,
+) -> tuple[CalibrationReport, str]:
+    """Fit temperature on ID samples and shrink toward the static prior on a cold-start edition."""
+    report = fit_temperature_scaling(samples)
+    if report.sample_count == 0:
+        return (
+            CalibrationReport(
+                fitted_temperature=float(prior_temperature),
+                nll_before=0.0,
+                nll_after=0.0,
+                ece_before=0.0,
+                ece_after=0.0,
+                sample_count=0,
+            ),
+            "prior_only",
+        )
+    if report.sample_count < min_id_samples:
+        shrunk = _shrink_toward_prior(
+            fitted=report.fitted_temperature,
+            prior=prior_temperature,
+            effective=float(report.sample_count),
+            strength=shrink_strength,
+        )
+        return (
+            CalibrationReport(
+                fitted_temperature=shrunk,
+                nll_before=report.nll_before,
+                nll_after=report.nll_after,
+                ece_before=report.ece_before,
+                ece_after=report.ece_after,
+                sample_count=report.sample_count,
+            ),
+            "shrunk_to_prior",
+        )
+    return report, "fitted"
+
+
+def compute_calibration_fingerprint(
+    edition_id: str,
+    edition_fingerprint: str,
+    temperature: float,
+    ood_min_confidence: float,
+    ood_max_entropy: float,
+    ood_min_margin: float,
+) -> str:
+    """Stable 24-char SHA-256 digest sealing every scoring-affecting calibration parameter (TRAP-61)."""
+    payload = {
+        "edition_id": edition_id,
+        "edition_fingerprint": edition_fingerprint,
+        "temperature": round(float(temperature), 9),
+        "ood_min_confidence": round(float(ood_min_confidence), 9),
+        "ood_max_entropy": round(float(ood_max_entropy), 9),
+        "ood_min_margin": round(float(ood_min_margin), 9),
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]

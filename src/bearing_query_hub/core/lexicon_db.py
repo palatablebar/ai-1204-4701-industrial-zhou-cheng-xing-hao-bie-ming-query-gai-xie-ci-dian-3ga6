@@ -82,6 +82,11 @@ def load_policy_config(path: str | Path | None = None) -> dict[str, Any]:
             "ood_max_entropy": 1.55,
             "ood_min_margin": 0.08,
             "logit_clamp_guard": 500.0,
+            "calibration": {
+                "min_id_samples": 6,
+                "min_ood_samples": 3,
+                "shrink_strength": 8.0,
+            },
         },
         "rollback_guard": {
             "max_ood_rate": 0.35,
@@ -230,10 +235,38 @@ class LexiconDatabase:
                     reason TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS edition_calibration (
+                    edition_id TEXT PRIMARY KEY,
+                    edition_fingerprint TEXT NOT NULL,
+                    temperature REAL NOT NULL,
+                    ood_min_confidence REAL NOT NULL,
+                    ood_max_entropy REAL NOT NULL,
+                    ood_min_margin REAL NOT NULL,
+                    calibration_fingerprint TEXT NOT NULL,
+                    fit_status TEXT NOT NULL DEFAULT 'prior_only',
+                    id_sample_count INTEGER NOT NULL DEFAULT 0,
+                    ood_sample_count INTEGER NOT NULL DEFAULT 0,
+                    nll_before REAL NOT NULL DEFAULT 0.0,
+                    nll_after REAL NOT NULL DEFAULT 0.0,
+                    ece_before REAL NOT NULL DEFAULT 0.0,
+                    ece_after REAL NOT NULL DEFAULT 0.0,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
+            self._migrate_cache_calibration_column(conn)
         finally:
             conn.close()
+
+    def _migrate_cache_calibration_column(self, conn: sqlite3.Connection) -> None:
+        """Add the TRAP-61 calibration fingerprint column to databases created before the upgrade."""
+        existing = {row["name"] for row in conn.execute("PRAGMA table_info(rewrite_cache)").fetchall()}
+        if "calibration_fingerprint" not in existing:
+            conn.execute(
+                "ALTER TABLE rewrite_cache ADD COLUMN calibration_fingerprint TEXT NOT NULL DEFAULT ''"
+            )
 
     def upsert_edition(
         self,
@@ -464,6 +497,7 @@ class LexiconDatabase:
         config_hash: str,
         payload: dict[str, Any],
         expires_at: int,
+        calibration_fingerprint: str = "",
     ) -> None:
         now = utc_now_iso()
         serialized = json.dumps(payload, sort_keys=True, ensure_ascii=False)
@@ -472,8 +506,8 @@ class LexiconDatabase:
                 """
                 INSERT OR REPLACE INTO rewrite_cache (
                     cache_key, normalized_query, edition_id, edition_fingerprint,
-                    config_hash, payload_json, created_at, expires_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    config_hash, calibration_fingerprint, payload_json, created_at, expires_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     cache_key,
@@ -481,6 +515,7 @@ class LexiconDatabase:
                     edition_id,
                     edition_fingerprint,
                     config_hash,
+                    calibration_fingerprint,
                     serialized,
                     now,
                     int(expires_at),
@@ -509,17 +544,104 @@ class LexiconDatabase:
         edition_id: str,
         active_fingerprint: str,
         active_config_hash: str,
+        active_calibration_fingerprint: str | None = None,
     ) -> int:
+        with self.transaction() as conn:
+            if active_calibration_fingerprint is None:
+                cursor = conn.execute(
+                    """
+                    DELETE FROM rewrite_cache
+                    WHERE edition_id = ?
+                      AND (edition_fingerprint != ? OR config_hash != ?)
+                    """,
+                    (edition_id, active_fingerprint, active_config_hash),
+                )
+            else:
+                cursor = conn.execute(
+                    """
+                    DELETE FROM rewrite_cache
+                    WHERE edition_id = ?
+                      AND (edition_fingerprint != ? OR config_hash != ?
+                           OR calibration_fingerprint != ?)
+                    """,
+                    (
+                        edition_id,
+                        active_fingerprint,
+                        active_config_hash,
+                        active_calibration_fingerprint,
+                    ),
+                )
+            return int(cursor.rowcount)
+
+    def invalidate_cache_for_calibration(
+        self,
+        edition_id: str,
+        active_calibration_fingerprint: str,
+    ) -> int:
+        """Evict every cached rewrite of an edition whose calibration fingerprint is stale (TRAP-61)."""
         with self.transaction() as conn:
             cursor = conn.execute(
                 """
                 DELETE FROM rewrite_cache
-                WHERE edition_id = ?
-                  AND (edition_fingerprint != ? OR config_hash != ?)
+                WHERE edition_id = ? AND calibration_fingerprint != ?
                 """,
-                (edition_id, active_fingerprint, active_config_hash),
+                (edition_id, active_calibration_fingerprint),
             )
             return int(cursor.rowcount)
+
+    def put_edition_calibration(self, calibration: dict[str, Any]) -> None:
+        """Upsert the independent calibration parameters owned by one lexicon edition."""
+        now = utc_now_iso()
+        with self.transaction() as conn:
+            existing = conn.execute(
+                "SELECT edition_id, created_at FROM edition_calibration WHERE edition_id = ?",
+                (str(calibration["edition_id"]),),
+            ).fetchone()
+            created_at = str(existing["created_at"]) if existing is not None else now
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO edition_calibration (
+                    edition_id, edition_fingerprint, temperature,
+                    ood_min_confidence, ood_max_entropy, ood_min_margin,
+                    calibration_fingerprint, fit_status, id_sample_count, ood_sample_count,
+                    nll_before, nll_after, ece_before, ece_after, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(calibration["edition_id"]),
+                    str(calibration["edition_fingerprint"]),
+                    float(calibration["temperature"]),
+                    float(calibration["ood_min_confidence"]),
+                    float(calibration["ood_max_entropy"]),
+                    float(calibration["ood_min_margin"]),
+                    str(calibration["calibration_fingerprint"]),
+                    str(calibration.get("fit_status", "prior_only")),
+                    int(calibration.get("id_sample_count", 0)),
+                    int(calibration.get("ood_sample_count", 0)),
+                    float(calibration.get("nll_before", 0.0)),
+                    float(calibration.get("nll_after", 0.0)),
+                    float(calibration.get("ece_before", 0.0)),
+                    float(calibration.get("ece_after", 0.0)),
+                    created_at,
+                    now,
+                ),
+            )
+
+    def get_edition_calibration(self, edition_id: str) -> dict[str, Any] | None:
+        """Return the persisted calibration row for an edition, or None when it has never been fitted."""
+        with self.readonly() as conn:
+            row = conn.execute(
+                "SELECT * FROM edition_calibration WHERE edition_id = ?",
+                (edition_id,),
+            ).fetchone()
+            return dict(row) if row is not None else None
+
+    def list_edition_calibrations(self) -> list[dict[str, Any]]:
+        with self.readonly() as conn:
+            rows = conn.execute(
+                "SELECT * FROM edition_calibration ORDER BY updated_at DESC, edition_id ASC"
+            ).fetchall()
+            return [dict(r) for r in rows]
 
     def count_cache_entries(self, edition_id: str | None = None) -> int:
         with self.readonly() as conn:

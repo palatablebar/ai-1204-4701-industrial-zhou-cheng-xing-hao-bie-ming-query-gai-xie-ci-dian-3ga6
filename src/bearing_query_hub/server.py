@@ -22,6 +22,8 @@ ROUTE_TABLE: tuple[dict[str, str], ...] = (
     {"method": "POST", "path": "/api/editions/publish", "summary": "Publish or update a lexicon edition"},
     {"method": "POST", "path": "/api/editions/rollback", "summary": "Roll back a lexicon edition and purge cache"},
     {"method": "POST", "path": "/api/editions/evaluate-canary", "summary": "Evaluate canary telemetry guardrails"},
+    {"method": "POST", "path": "/api/editions/calibrate", "summary": "Fit and persist independent per-edition calibration parameters"},
+    {"method": "GET", "path": "/api/editions/calibration", "summary": "List persisted per-edition calibration parameters"},
     {"method": "GET", "path": "/api/ledger", "summary": "List recent rewrite execution receipts"},
     {"method": "GET", "path": "/api/ledger/verify", "summary": "Verify receipt digests and cache propagation state"},
     {"method": "POST", "path": "/api/cache/inspect", "summary": "Check cache staleness against active fingerprint and config hash"},
@@ -57,6 +59,18 @@ def dispatch_request(
         if verb == "GET" and path == "/api/editions":
             editions = [ed.to_dict() for ed in service.edition_gate.list_editions()]
             return 200, {"editions": editions, "count": len(editions)}
+
+        if verb == "GET" and path == "/api/editions/calibration":
+            calibrations = [item.to_dict() for item in service.list_edition_calibrations()]
+            return 200, {"calibrations": calibrations, "count": len(calibrations)}
+
+        if verb == "POST" and path == "/api/editions/calibrate":
+            ed_id = str(payload["edition_id"])
+            samples = list(payload.get("samples", []))
+            if not isinstance(samples, list) or not samples:
+                raise ValueError("field 'samples' must be a non-empty list of calibration eval records")
+            report = service.calibrate_edition(edition_id=ed_id, eval_samples=samples)
+            return 200, {"calibration_report": report.to_dict()}
 
         if verb == "GET" and path == "/api/ledger":
             limit = int(query.get("limit", ["50"])[0])
@@ -109,11 +123,15 @@ def dispatch_request(
             if edition is None:
                 return 404, {"error": "NotFound", "message": f"Edition {ed_id} not found"}
             parsed = service.parser.parse(payload.get("raw_query", ""))
+            calibration = service.get_edition_calibration(edition.edition_id)
             lookup = service.rollback_guard.lookup_cache(
                 normalized_query=parsed.normalized_text or "__EMPTY__",
                 edition_id=edition.edition_id,
                 edition_fingerprint=edition.fingerprint,
                 config_hash=service.config_hash,
+                calibration_fingerprint=(
+                    calibration.calibration_fingerprint if calibration is not None else None
+                ),
             )
             return 200, {"cache_lookup": lookup.to_dict()}
 

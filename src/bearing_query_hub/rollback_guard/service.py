@@ -42,8 +42,9 @@ class RollbackGuardService:
         edition_fingerprint: str,
         config_hash: str,
         now_epoch: int | None = None,
+        calibration_fingerprint: str | None = None,
     ) -> CacheLookupResult:
-        """Fetch rewrite cache entry and immediately evict it if version or config hash is stale."""
+        """Fetch rewrite cache entry and immediately evict it if version, config, or calibration is stale."""
         cache_key = build_rewrite_cache_key(normalized_query, edition_id)
         record = self._db.get_cache_entry(cache_key)
         verdict = validate_cache_record(
@@ -52,12 +53,14 @@ class RollbackGuardService:
             expected_fingerprint=edition_fingerprint,
             expected_config_hash=config_hash,
             now_epoch=now_epoch,
+            expected_calibration_fingerprint=calibration_fingerprint,
         )
         if not verdict.hit and record is not None:
             self._db.invalidate_mismatched_cache(
                 edition_id=edition_id,
                 active_fingerprint=edition_fingerprint,
                 active_config_hash=config_hash,
+                active_calibration_fingerprint=calibration_fingerprint,
             )
         return verdict
 
@@ -69,8 +72,9 @@ class RollbackGuardService:
         config_hash: str,
         payload: dict[str, Any],
         now_epoch: int | None = None,
+        calibration_fingerprint: str = "",
     ) -> str:
-        """Persist a rewrite plan bound to exact edition_fingerprint and config_hash."""
+        """Persist a rewrite plan bound to exact edition fingerprint, config hash, and calibration (TRAP-61)."""
         cache_key = build_rewrite_cache_key(normalized_query, edition_id)
         now_ts = int(time.time()) if now_epoch is None else int(now_epoch)
         self._db.put_cache_entry(
@@ -81,8 +85,27 @@ class RollbackGuardService:
             config_hash=config_hash,
             payload=payload,
             expires_at=now_ts + self.cache_ttl_seconds,
+            calibration_fingerprint=calibration_fingerprint,
         )
         return cache_key
+
+    def invalidate_cache_for_calibration(
+        self,
+        edition_id: str,
+        calibration_fingerprint: str,
+        reason: str = "calibration_refit",
+    ) -> int:
+        """Purge cached rewrites whose per-edition calibration fingerprint is stale and audit the purge."""
+        invalidated = self._db.invalidate_cache_for_calibration(edition_id, calibration_fingerprint)
+        if invalidated:
+            self._db.record_propagation_event(
+                action="calibration_refit_invalidate",
+                source_edition_id=edition_id,
+                target_edition_id=edition_id,
+                invalidated_cache_rows=invalidated,
+                reason=reason,
+            )
+        return invalidated
 
     def record_scoring_outcome(
         self,

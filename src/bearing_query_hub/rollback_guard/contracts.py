@@ -17,6 +17,8 @@ class CacheLookupResult:
     expected_config_hash: str
     stored_fingerprint: str | None = None
     stored_config_hash: str | None = None
+    expected_calibration_fingerprint: str | None = None
+    stored_calibration_fingerprint: str | None = None
     payload: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -28,6 +30,8 @@ class CacheLookupResult:
             "expected_config_hash": self.expected_config_hash,
             "stored_fingerprint": self.stored_fingerprint,
             "stored_config_hash": self.stored_config_hash,
+            "expected_calibration_fingerprint": self.expected_calibration_fingerprint,
+            "stored_calibration_fingerprint": self.stored_calibration_fingerprint,
         }
 
 

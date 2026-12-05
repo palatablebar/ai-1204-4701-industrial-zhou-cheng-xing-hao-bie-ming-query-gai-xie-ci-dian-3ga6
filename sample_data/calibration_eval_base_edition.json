@@ -1,0 +1,20 @@
+{
+  "dataset_name": "bearing-confidence-calibration-eval-ed-2026-01-base",
+  "edition_id": "ed-2026-01-base",
+  "samples": [
+    {"query": "6205-2RSH", "raw_logits": [7.2, 1.1, 0.2], "true_index": 0, "is_ood": false},
+    {"query": "180205", "raw_logits": [6.8, 1.4, 0.3], "true_index": 0, "is_ood": false},
+    {"query": "6204ZZ", "raw_logits": [6.1, 1.6, 0.5], "true_index": 0, "is_ood": false},
+    {"query": "6306DDU", "raw_logits": [5.8, 2.2, 0.6], "true_index": 1, "is_ood": false},
+    {"query": "7206E", "raw_logits": [5.5, 1.9, 0.8], "true_index": 0, "is_ood": false},
+    {"query": "53510", "raw_logits": [5.2, 2.1, 0.7], "true_index": 1, "is_ood": false},
+    {"query": "3206A-2RS1", "raw_logits": [6.4, 1.2, 0.4], "true_index": 0, "is_ood": false},
+    {"query": "46208", "raw_logits": [5.9, 2.0, 0.9], "true_index": 1, "is_ood": false},
+    {"query": "6205LLU", "raw_logits": [6.6, 1.3, 0.4], "true_index": 0, "is_ood": false},
+    {"query": "80204", "raw_logits": [5.7, 1.7, 0.6], "true_index": 0, "is_ood": false},
+    {"query": "M12x45-bolt", "raw_logits": [0.6, 0.5, 0.45], "true_index": -1, "is_ood": true},
+    {"query": "ZZZ-99999", "raw_logits": [0.2, 0.15, 0.1], "true_index": -1, "is_ood": true},
+    {"query": "oil-seal-47x62", "raw_logits": [0.9, 0.7, 0.5], "true_index": -1, "is_ood": true},
+    {"query": "v-belt-A1200", "raw_logits": [1.1, 0.8, 0.6], "true_index": -1, "is_ood": true}
+  ]
+}

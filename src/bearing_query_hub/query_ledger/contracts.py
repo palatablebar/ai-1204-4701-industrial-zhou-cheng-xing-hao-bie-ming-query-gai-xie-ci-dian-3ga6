@@ -90,6 +90,7 @@ class LedgerVerification:
     propagation_event_count: int
     active_edition_ids: tuple[str, ...]
     canary_edition_ids: tuple[str, ...]
+    stale_calibration_editions: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -101,4 +102,5 @@ class LedgerVerification:
             "propagation_event_count": self.propagation_event_count,
             "active_edition_ids": list(self.active_edition_ids),
             "canary_edition_ids": list(self.canary_edition_ids),
+            "stale_calibration_editions": list(self.stale_calibration_editions),
         }

@@ -84,3 +84,85 @@ class CalibrationReport:
             "ece_after": round(self.ece_after, 6),
             "sample_count": self.sample_count,
         }
+
+
+@dataclass(frozen=True)
+class OodBoundaryFit:
+    """Per-edition OOD rejection thresholds fitted jointly on in-domain and out-of-domain samples."""
+
+    min_confidence: float
+    max_entropy: float
+    min_margin: float
+    in_domain_samples: int
+    out_of_domain_samples: int
+    fit_status: str  # "fitted" | "shrunk_to_prior" | "prior_only"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "min_confidence": round(self.min_confidence, 6),
+            "max_entropy": round(self.max_entropy, 6),
+            "min_margin": round(self.min_margin, 6),
+            "in_domain_samples": self.in_domain_samples,
+            "out_of_domain_samples": self.out_of_domain_samples,
+            "fit_status": self.fit_status,
+        }
+
+
+@dataclass(frozen=True)
+class EditionCalibration:
+    """Independent, persistable calibration parameters owned by a single lexicon edition (TRAP-61)."""
+
+    edition_id: str
+    edition_fingerprint: str
+    temperature: float
+    ood_min_confidence: float
+    ood_max_entropy: float
+    ood_min_margin: float
+    calibration_fingerprint: str
+    fit_status: str
+    id_sample_count: int
+    ood_sample_count: int
+    nll_before: float
+    nll_after: float
+    ece_before: float
+    ece_after: float
+    created_at: str
+    updated_at: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "edition_id": self.edition_id,
+            "edition_fingerprint": self.edition_fingerprint,
+            "temperature": round(self.temperature, 6),
+            "ood_min_confidence": round(self.ood_min_confidence, 6),
+            "ood_max_entropy": round(self.ood_max_entropy, 6),
+            "ood_min_margin": round(self.ood_min_margin, 6),
+            "calibration_fingerprint": self.calibration_fingerprint,
+            "fit_status": self.fit_status,
+            "id_sample_count": self.id_sample_count,
+            "ood_sample_count": self.ood_sample_count,
+            "nll_before": round(self.nll_before, 6),
+            "nll_after": round(self.nll_after, 6),
+            "ece_before": round(self.ece_before, 6),
+            "ece_after": round(self.ece_after, 6),
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+        }
+
+
+@dataclass(frozen=True)
+class EditionCalibrationReport:
+    """Full fit outcome: persisted per-edition calibration plus the underlying quality metrics."""
+
+    calibration: EditionCalibration
+    temperature_report: CalibrationReport
+    ood_boundary: OodBoundaryFit
+    invalidated_cache_rows: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "calibration": self.calibration.to_dict(),
+            "temperature_report": self.temperature_report.to_dict(),
+            "ood_boundary": self.ood_boundary.to_dict(),
+            "invalidated_cache_rows": self.invalidated_cache_rows,
+        }

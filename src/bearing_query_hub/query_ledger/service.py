@@ -14,6 +14,7 @@ from bearing_query_hub.core.lexicon_db import (
 )
 from bearing_query_hub.edition_gate.contracts import EditionRecord
 from bearing_query_hub.edition_gate.service import EditionGateService
+from bearing_query_hub.intent_scorer.contracts import EditionCalibration, EditionCalibrationReport
 from bearing_query_hub.intent_scorer.service import IntentScorerService
 from bearing_query_hub.iso_parser.service import IsoParserService
 from bearing_query_hub.rollback_guard.contracts import RollbackDecision
@@ -28,6 +29,28 @@ from .ledger_engine import (
     row_to_propagation_audit,
     verify_ledger_state,
 )
+
+
+def _row_to_edition_calibration(row: dict[str, Any]) -> EditionCalibration:
+    """Map a persisted edition_calibration SQLite row back onto the M5 immutable contract."""
+    return EditionCalibration(
+        edition_id=str(row["edition_id"]),
+        edition_fingerprint=str(row["edition_fingerprint"]),
+        temperature=float(row["temperature"]),
+        ood_min_confidence=float(row["ood_min_confidence"]),
+        ood_max_entropy=float(row["ood_max_entropy"]),
+        ood_min_margin=float(row["ood_min_margin"]),
+        calibration_fingerprint=str(row["calibration_fingerprint"]),
+        fit_status=str(row["fit_status"]),
+        id_sample_count=int(row["id_sample_count"]),
+        ood_sample_count=int(row["ood_sample_count"]),
+        nll_before=float(row["nll_before"]),
+        nll_after=float(row["nll_after"]),
+        ece_before=float(row["ece_before"]),
+        ece_after=float(row["ece_after"]),
+        created_at=str(row["created_at"]),
+        updated_at=str(row["updated_at"]),
+    )
 
 
 class QueryLedgerService:
@@ -107,6 +130,50 @@ class QueryLedgerService:
         """Evaluate canary telemetry guardrails and automatically roll back if breached."""
         return self.rollback_guard.evaluate_canary_health(edition_id)
 
+    def get_edition_calibration(self, edition_id: str) -> EditionCalibration | None:
+        """Return the persisted independent calibration parameters of an edition, if any."""
+        row = self.db.get_edition_calibration(edition_id)
+        return _row_to_edition_calibration(row) if row is not None else None
+
+    def list_edition_calibrations(self) -> list[EditionCalibration]:
+        return [_row_to_edition_calibration(row) for row in self.db.list_edition_calibrations()]
+
+    def calibrate_edition(
+        self,
+        edition_id: str,
+        eval_samples: list[dict[str, Any]],
+    ) -> EditionCalibrationReport:
+        """Refit one edition's independent calibration, persist it, and purge its stale cache (TRAP-61).
+
+        Temperature scaling learns from in-domain samples while OOD rejection thresholds learn
+        jointly from ID and out-of-domain samples. Cold-start evidence is shrunk toward the
+        static policy prior. Any parameter change produces a new calibration fingerprint, which
+        invalidates cached rewrites so subsequent requests recompute under the new calibration.
+        """
+        edition = self.edition_gate.get_edition(edition_id)
+        if edition is None:
+            raise KeyError(f"Edition not found: {edition_id}")
+        now_iso = utc_now_iso()
+        calibration, temperature_report, ood_boundary = self.scorer.fit_edition_calibration(
+            edition_id=edition.edition_id,
+            edition_fingerprint=edition.fingerprint,
+            eval_samples=eval_samples,
+            created_at=now_iso,
+            updated_at=now_iso,
+        )
+        self.db.put_edition_calibration(calibration.to_dict())
+        invalidated = self.rollback_guard.invalidate_cache_for_calibration(
+            edition_id=edition.edition_id,
+            calibration_fingerprint=calibration.calibration_fingerprint,
+            reason=f"calibration_refit:{calibration.fit_status}",
+        )
+        return EditionCalibrationReport(
+            calibration=calibration,
+            temperature_report=temperature_report,
+            ood_boundary=ood_boundary,
+            invalidated_cache_rows=invalidated,
+        )
+
     def execute_rewrite(
         self,
         raw_query: str | None,
@@ -127,6 +194,10 @@ class QueryLedgerService:
         parsed = self.parser.parse(raw_query)
         raw_highlights = tuple(self.parser.highlight_raw_tokens(parsed))
         non_bearing_warn = "non_bearing_hardware_keyword_detected" in parsed.warnings
+        edition_calibration = self.get_edition_calibration(edition.edition_id)
+        calibration_fingerprint = (
+            edition_calibration.calibration_fingerprint if edition_calibration is not None else ""
+        )
 
         cache_lookup = self.rollback_guard.lookup_cache(
             normalized_query=parsed.normalized_text or "__EMPTY__",
@@ -134,6 +205,7 @@ class QueryLedgerService:
             edition_fingerprint=edition.fingerprint,
             config_hash=self.config_hash,
             now_epoch=now_epoch,
+            calibration_fingerprint=calibration_fingerprint or None,
         )
 
         if cache_lookup.hit and cache_lookup.payload is not None:
@@ -155,7 +227,11 @@ class QueryLedgerService:
         else:
             snapshot = self.lexicon.load_edition_snapshot(edition.edition_id)
             plan = self.expander.expand(parsed, snapshot, route_decision=route)
-            scoring = self.scorer.score_plan(plan, non_bearing_warning=non_bearing_warn)
+            scoring = self.scorer.score_plan(
+                plan,
+                non_bearing_warning=non_bearing_warn,
+                calibration=edition_calibration,
+            )
             self.rollback_guard.record_scoring_outcome(
                 edition_id=edition.edition_id,
                 query_id=query_id,
@@ -186,6 +262,7 @@ class QueryLedgerService:
                 config_hash=self.config_hash,
                 payload=cache_payload,
                 now_epoch=now_epoch,
+                calibration_fingerprint=calibration_fingerprint,
             )
 
         self._sequence += 1
@@ -249,10 +326,15 @@ class QueryLedgerService:
             for row in conn.execute("SELECT * FROM rewrite_cache").fetchall():
                 item = dict(row)
                 cache_by_ed.setdefault(str(item["edition_id"]), []).append(item)
+        calibration_by_edition = {
+            str(row["edition_id"]): str(row["calibration_fingerprint"])
+            for row in self.db.list_edition_calibrations()
+        }
         return verify_ledger_state(
             receipt_rows=receipts,
             editions=editions,
             cache_rows_by_edition=cache_by_ed,
             current_config_hash=self.config_hash,
             propagation_rows=propagation,
+            calibration_by_edition=calibration_by_edition,
         )

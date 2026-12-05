@@ -1,0 +1,10 @@
+{
+  "dataset_name": "bearing-confidence-calibration-eval-ed-2026-07-next-coldstart",
+  "edition_id": "ed-2026-07-next",
+  "samples": [
+    {"query": "6205-2RS1/C3", "raw_logits": [4.4, 2.6, 1.4], "true_index": 0, "is_ood": false},
+    {"query": "NU206ECP", "raw_logits": [3.9, 2.8, 1.6], "true_index": 0, "is_ood": false},
+    {"query": "6308-2Z/VA201", "raw_logits": [3.2, 2.4, 2.0], "true_index": 1, "is_ood": false},
+    {"query": "ceramic-608-hybrid-x", "raw_logits": [1.4, 1.2, 1.0], "true_index": -1, "is_ood": true}
+  ]
+}

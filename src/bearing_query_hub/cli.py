@@ -192,6 +192,17 @@ def _cmd_rewrite(args: argparse.Namespace) -> dict[str, Any]:
     return {"action": "rewrite", "receipt": receipt.to_dict()}
 
 
+def _cmd_calibrate(args: argparse.Namespace) -> dict[str, Any]:
+    svc, _ = _create_service(args.db, args.policy)
+    eval_path = Path(args.eval_file)
+    payload = json.loads(eval_path.read_text(encoding="utf-8"))
+    samples = payload.get("samples", payload) if isinstance(payload, dict) else payload
+    if not isinstance(samples, list) or not samples:
+        raise ValueError(f"calibration eval file {eval_path} contains no samples")
+    report = svc.calibrate_edition(edition_id=args.edition_id, eval_samples=list(samples))
+    return {"action": "calibrate", "calibration_report": report.to_dict()}
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="bearing-query-hub",
@@ -228,6 +239,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_rw.add_argument("--edition-id", default=None)
     p_rw.add_argument("--seed", default=None, help="Optional JSON seed file path")
 
+    p_cal = sub.add_parser(
+        "calibrate",
+        help="Fit and persist independent per-edition temperature and OOD boundary calibration",
+    )
+    p_cal.add_argument("--edition-id", required=True)
+    p_cal.add_argument(
+        "--eval-file",
+        required=True,
+        help="JSON file with labeled samples ({\"samples\": [...]} or a bare list)",
+    )
+
     return parser
 
 
@@ -240,6 +262,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "publish": _cmd_publish,
         "rollback": _cmd_rollback,
         "rewrite": _cmd_rewrite,
+        "calibrate": _cmd_calibrate,
     }
     try:
         output = handlers[args.command](args)

@@ -73,6 +73,7 @@ def verify_ledger_state(
     cache_rows_by_edition: dict[str, list[dict[str, Any]]],
     current_config_hash: str,
     propagation_rows: list[dict[str, Any]],
+    calibration_by_edition: dict[str, str] | None = None,
 ) -> LedgerVerification:
     """Verify receipt tamper digests, active edition cache alignment, and rollback cleanliness."""
     tampered: list[str] = []
@@ -82,8 +83,10 @@ def verify_ledger_state(
 
     stale_cache_editions: list[str] = []
     rolled_back_leaks: list[str] = []
+    stale_calibration_editions: list[str] = []
     active_ids: list[str] = []
     canary_ids: list[str] = []
+    calibration_by_edition = calibration_by_edition or {}
 
     for ed in editions:
         ed_id = str(ed["edition_id"])
@@ -104,7 +107,17 @@ def verify_ledger_state(
                     stale_cache_editions.append(ed_id)
                     break
 
-    ok = not tampered and not stale_cache_editions and not rolled_back_leaks
+        expected_cal_fp = calibration_by_edition.get(ed_id)
+        if expected_cal_fp is not None and cached:
+            if any(str(item.get("calibration_fingerprint", "")) != expected_cal_fp for item in cached):
+                stale_calibration_editions.append(ed_id)
+
+    ok = (
+        not tampered
+        and not stale_cache_editions
+        and not rolled_back_leaks
+        and not stale_calibration_editions
+    )
     return LedgerVerification(
         ok=ok,
         receipts_checked=len(receipt_rows),
@@ -114,6 +127,7 @@ def verify_ledger_state(
         propagation_event_count=len(propagation_rows),
         active_edition_ids=tuple(sorted(active_ids)),
         canary_edition_ids=tuple(sorted(canary_ids)),
+        stale_calibration_editions=tuple(sorted(set(stale_calibration_editions))),
     )
 
 

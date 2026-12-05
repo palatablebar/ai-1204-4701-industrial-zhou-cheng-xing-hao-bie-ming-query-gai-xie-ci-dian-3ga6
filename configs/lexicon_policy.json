@@ -19,7 +19,12 @@
     "ood_min_confidence": 0.42,
     "ood_max_entropy": 1.55,
     "ood_min_margin": 0.08,
-    "logit_clamp_guard": 500.0
+    "logit_clamp_guard": 500.0,
+    "calibration": {
+      "min_id_samples": 6,
+      "min_ood_samples": 3,
+      "shrink_strength": 8.0
+    }
   },
   "rollback_guard": {
     "max_ood_rate": 0.35,

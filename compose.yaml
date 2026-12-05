@@ -1,0 +1,18 @@
+services:
+  bearing-query-hub:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "18201:8000"
+    environment:
+      BEARING_HUB_HOST: "0.0.0.0"
+      BEARING_HUB_PORT: "8000"
+      BEARING_HUB_DB: "/app/data/bearing_lexicon.sqlite3"
+      BEARING_HUB_POLICY: "/app/configs/lexicon_policy.json"
+    volumes:
+      - bearing_hub_state:/app/data
+    restart: unless-stopped
+
+volumes:
+  bearing_hub_state:

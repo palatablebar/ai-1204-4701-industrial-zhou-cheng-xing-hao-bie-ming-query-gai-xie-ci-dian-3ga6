@@ -1,0 +1,54 @@
+{
+  "dataset_name": "dirty-degraded-bearing-queries",
+  "records": [
+    {
+      "query_id": "dirty-01",
+      "tenant_id": "plant-mix",
+      "raw_query": "急购🔧　ＳＫＦ　６２０５－２ＲＳＨ／Ｃ３（含税）",
+      "timestamp": "2026-03-16T08:00:00Z",
+      "expected_behavior": "preserve_char_offset_and_rewrite"
+    },
+    {
+      "query_id": "dirty-02",
+      "tenant_id": "plant-mix",
+      "raw_query": "老国标\u200b１８０２０５—加急发货📦",
+      "timestamp": "2026-03-16T08:05:00Z",
+      "expected_behavior": "strip_zwsp_and_map_legacy_gb"
+    },
+    {
+      "query_id": "dirty-03",
+      "tenant_id": "plant-mix",
+      "raw_query": "   \t\n  ",
+      "timestamp": "2026-03-16T08:10:00Z",
+      "expected_behavior": "graceful_degraded_reject"
+    },
+    {
+      "query_id": "dirty-04",
+      "tenant_id": "plant-mix",
+      "raw_query": "不锈钢六角螺栓 M12x45 304材质 500颗",
+      "timestamp": "2026-03-16T08:15:00Z",
+      "expected_behavior": "ood_reject_non_bearing"
+    },
+    {
+      "query_id": "dirty-05",
+      "tenant_id": "plant-mix",
+      "raw_query": "XYZ-999999-UNKNOWN-Q7 神秘配件",
+      "timestamp": "2026-03-16T08:20:00Z",
+      "expected_behavior": "ood_reject_unknown_model"
+    },
+    {
+      "query_id": "dirty-06",
+      "tenant_id": "plant-mix",
+      "raw_query": "ＮＳＫ\u3000６３０６ＤＤＵ－－双面密封",
+      "timestamp": "2026-03-16T08:25:00Z",
+      "expected_behavior": "collapse_double_hyphen_and_rewrite"
+    },
+    {
+      "query_id": "dirty-07",
+      "tenant_id": "plant-mix",
+      "raw_query": null,
+      "timestamp": "2026-03-16T08:30:00Z",
+      "expected_behavior": "handle_null_payload_degraded"
+    }
+  ]
+}

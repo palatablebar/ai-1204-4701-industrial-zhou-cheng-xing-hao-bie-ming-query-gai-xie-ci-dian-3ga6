@@ -1,0 +1,43 @@
+{
+  "scenario_name": "canary-motor-clearance-rollout",
+  "base_edition_id": "ed-2026-01-base",
+  "canary_edition": {
+    "edition_id": "ed-2026-03-canary",
+    "status": "canary",
+    "effective_start": "2026-03-01T00:00:00Z",
+    "effective_end": "2026-04-01T00:00:00Z",
+    "canary_ratio": 0.4,
+    "lock_version": 1,
+    "notes": "Canary rollout adding motor-grade C3 clearance rewrite rules and high-speed spindle aliases",
+    "aliases": [
+      {"alias_code": "180205", "target_code": "6205-2RS-C3", "brand": "GB_OLD", "weight": 0.97, "rule_type": "legacy_gb"},
+      {"alias_code": "6205DDU", "target_code": "6205-2RS-C3", "brand": "NSK", "weight": 0.98, "rule_type": "brand_seal"},
+      {"alias_code": "6205-2RSH", "target_code": "6205-2RS-C3", "brand": "SKF", "weight": 0.99, "rule_type": "brand_seal"},
+      {"alias_code": "6205-2RS-C3", "target_code": "6205-2RS", "brand": "ISO", "weight": 0.92, "rule_type": "clearance_relax"},
+      {"alias_code": "6306DDU", "target_code": "6306-2RS-C3", "brand": "NSK", "weight": 0.97, "rule_type": "brand_seal"},
+      {"alias_code": "6306-2RS-C3", "target_code": "6306-2RS", "brand": "ISO", "weight": 0.91, "rule_type": "clearance_relax"}
+    ]
+  },
+  "overlapping_bad_edition": {
+    "edition_id": "ed-2026-03-overlap",
+    "status": "active",
+    "effective_start": "2026-03-20T00:00:00Z",
+    "effective_end": "2026-08-01T00:00:00Z",
+    "canary_ratio": 1.0,
+    "lock_version": 1,
+    "notes": "Intentionally overlaps ed-2026-01-base to validate half-open overlap rejection",
+    "aliases": []
+  },
+  "probe_queries": [
+    {"query_id": "can-01", "tenant_id": "t-alpha", "raw_query": "180205 电机轴承", "timestamp": "2026-03-15T10:00:00Z"},
+    {"query_id": "can-02", "tenant_id": "t-beta", "raw_query": "6205DDU 采购", "timestamp": "2026-03-15T10:02:00Z"},
+    {"query_id": "can-03", "tenant_id": "t-gamma", "raw_query": "6306DDU 备件", "timestamp": "2026-03-15T10:04:00Z"}
+  ],
+  "anomaly_telemetry": [
+    {"query_id": "anom-1", "edition_id": "ed-2026-03-canary", "is_ood": true, "has_error": false, "calibrated_confidence": 0.21},
+    {"query_id": "anom-2", "edition_id": "ed-2026-03-canary", "is_ood": true, "has_error": false, "calibrated_confidence": 0.19},
+    {"query_id": "anom-3", "edition_id": "ed-2026-03-canary", "is_ood": true, "has_error": true, "calibrated_confidence": 0.14},
+    {"query_id": "anom-4", "edition_id": "ed-2026-03-canary", "is_ood": false, "has_error": false, "calibrated_confidence": 0.78},
+    {"query_id": "anom-5", "edition_id": "ed-2026-03-canary", "is_ood": true, "has_error": false, "calibrated_confidence": 0.25}
+  ]
+}

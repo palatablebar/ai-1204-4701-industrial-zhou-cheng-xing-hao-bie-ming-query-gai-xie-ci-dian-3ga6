@@ -1,0 +1,30 @@
+{
+  "policy_version": "2026.12.1",
+  "parser": {
+    "max_query_chars": 256,
+    "preserve_offset_map": true,
+    "strip_emoji_and_controls": true,
+    "default_clearance": "CN"
+  },
+  "expander": {
+    "beam_width": 6,
+    "max_depth": 4,
+    "length_penalty_alpha": 0.72,
+    "min_step_gain": -1.8,
+    "allow_cross_brand_hop": true,
+    "max_candidates": 8
+  },
+  "scorer": {
+    "temperature": 1.65,
+    "ood_min_confidence": 0.42,
+    "ood_max_entropy": 1.55,
+    "ood_min_margin": 0.08,
+    "logit_clamp_guard": 500.0
+  },
+  "rollback_guard": {
+    "max_ood_rate": 0.35,
+    "max_error_rate": 0.12,
+    "min_sample_window": 4,
+    "cache_ttl_seconds": 3600
+  }
+}

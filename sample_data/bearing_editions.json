@@ -1,0 +1,71 @@
+{
+  "catalog_name": "industrial-bearing-iso-master",
+  "editions": [
+    {
+      "edition_id": "ed-2026-01-base",
+      "status": "active",
+      "effective_start": "2026-01-01T00:00:00Z",
+      "effective_end": "2026-07-01T00:00:00Z",
+      "canary_ratio": 1.0,
+      "lock_version": 1,
+      "notes": "Baseline ISO 15 / GB/T 272 deep-groove, angular-contact, tapered and spherical roller bearing lexicon",
+      "aliases": [
+        {"alias_code": "180205", "target_code": "6205-2RS", "brand": "GB_OLD", "weight": 0.96, "rule_type": "legacy_gb"},
+        {"alias_code": "6205DDU", "target_code": "6205-2RS", "brand": "NSK", "weight": 0.98, "rule_type": "brand_seal"},
+        {"alias_code": "6205-2RSH", "target_code": "6205-2RS", "brand": "SKF", "weight": 0.99, "rule_type": "brand_seal"},
+        {"alias_code": "6205-2RSR", "target_code": "6205-2RS", "brand": "FAG", "weight": 0.97, "rule_type": "brand_seal"},
+        {"alias_code": "6205LLU", "target_code": "6205-2RS", "brand": "NTN", "weight": 0.97, "rule_type": "brand_seal"},
+        {"alias_code": "205", "target_code": "6205", "brand": "GB_OLD", "weight": 0.95, "rule_type": "legacy_gb"},
+        {"alias_code": "80204", "target_code": "6204-2Z", "brand": "GB_OLD", "weight": 0.96, "rule_type": "legacy_gb"},
+        {"alias_code": "6204ZZ", "target_code": "6204-2Z", "brand": "NSK", "weight": 0.98, "rule_type": "brand_seal"},
+        {"alias_code": "6204-2ZR", "target_code": "6204-2Z", "brand": "FAG", "weight": 0.97, "rule_type": "brand_seal"},
+        {"alias_code": "180306", "target_code": "6306-2RS", "brand": "GB_OLD", "weight": 0.96, "rule_type": "legacy_gb"},
+        {"alias_code": "6306DDU", "target_code": "6306-2RS", "brand": "NSK", "weight": 0.98, "rule_type": "brand_seal"},
+        {"alias_code": "6306-2RSH", "target_code": "6306-2RS", "brand": "SKF", "weight": 0.99, "rule_type": "brand_seal"},
+        {"alias_code": "7206E", "target_code": "30206", "brand": "GB_OLD", "weight": 0.94, "rule_type": "legacy_gb"},
+        {"alias_code": "30206J2/Q", "target_code": "30206", "brand": "SKF", "weight": 0.97, "rule_type": "brand_variant"},
+        {"alias_code": "HR30206J", "target_code": "30206", "brand": "NSK", "weight": 0.97, "rule_type": "brand_variant"},
+        {"alias_code": "53510", "target_code": "22210E", "brand": "GB_OLD", "weight": 0.93, "rule_type": "legacy_gb"},
+        {"alias_code": "22210EAKE4", "target_code": "22210EK", "brand": "NSK", "weight": 0.95, "rule_type": "brand_variant"},
+        {"alias_code": "22210EK/C3", "target_code": "22210EK-C3", "brand": "SKF", "weight": 0.96, "rule_type": "clearance_map"},
+        {"alias_code": "46208", "target_code": "7208AC", "brand": "GB_OLD", "weight": 0.95, "rule_type": "legacy_gb"},
+        {"alias_code": "7208BW", "target_code": "7208B", "brand": "NSK", "weight": 0.96, "rule_type": "brand_variant"},
+        {"alias_code": "7208BEP", "target_code": "7208B", "brand": "SKF", "weight": 0.98, "rule_type": "brand_variant"},
+        {"alias_code": "3056206", "target_code": "3206-2RS", "brand": "GB_OLD", "weight": 0.93, "rule_type": "legacy_gb"},
+        {"alias_code": "3206A-2RS1", "target_code": "3206-2RS", "brand": "SKF", "weight": 0.97, "rule_type": "brand_seal"}
+      ]
+    },
+    {
+      "edition_id": "ed-2026-07-next",
+      "status": "draft",
+      "effective_start": "2026-07-01T00:00:00Z",
+      "effective_end": "2027-01-01T00:00:00Z",
+      "canary_ratio": 0.25,
+      "lock_version": 1,
+      "notes": "H2 2026 update adding ceramic hybrid and high-temp C4 motor bearing equivalences",
+      "aliases": [
+        {"alias_code": "180205", "target_code": "6205-2RS", "brand": "GB_OLD", "weight": 0.96, "rule_type": "legacy_gb"},
+        {"alias_code": "6205DDU", "target_code": "6205-2RS", "brand": "NSK", "weight": 0.98, "rule_type": "brand_seal"},
+        {"alias_code": "6205-2RSH", "target_code": "6205-2RS", "brand": "SKF", "weight": 0.99, "rule_type": "brand_seal"},
+        {"alias_code": "6205-2RSR", "target_code": "6205-2RS", "brand": "FAG", "weight": 0.97, "rule_type": "brand_seal"},
+        {"alias_code": "6205LLU", "target_code": "6205-2RS", "brand": "NTN", "weight": 0.97, "rule_type": "brand_seal"},
+        {"alias_code": "6205-2RS1/C3", "target_code": "6205-2RS-C3", "brand": "SKF", "weight": 0.99, "rule_type": "clearance_map"},
+        {"alias_code": "6205DDUC3", "target_code": "6205-2RS-C3", "brand": "NSK", "weight": 0.98, "rule_type": "clearance_map"},
+        {"alias_code": "6205-2RS-C3", "target_code": "6205-2RS", "brand": "ISO", "weight": 0.89, "rule_type": "clearance_relax"},
+        {"alias_code": "180308", "target_code": "6308-2RS", "brand": "GB_OLD", "weight": 0.96, "rule_type": "legacy_gb"},
+        {"alias_code": "6308DDUCM", "target_code": "6308-2RS", "brand": "NSK", "weight": 0.97, "rule_type": "motor_grade"},
+        {"alias_code": "6308-2Z/VA201", "target_code": "6308-2Z-HT", "brand": "SKF", "weight": 0.96, "rule_type": "high_temp"},
+        {"alias_code": "NU206ECP", "target_code": "NU206E", "brand": "SKF", "weight": 0.98, "rule_type": "cage_variant"},
+        {"alias_code": "NU206ET", "target_code": "NU206E", "brand": "NSK", "weight": 0.97, "rule_type": "cage_variant"},
+        {"alias_code": "32206E", "target_code": "NU206E", "brand": "GB_OLD", "weight": 0.94, "rule_type": "legacy_gb"}
+      ]
+    }
+  ],
+  "demo_queries": [
+    {"query_id": "q-101", "tenant_id": "plant-north", "raw_query": "采购 进口SKF 6205-2RSH 深沟球轴承 20套", "timestamp": "2026-03-15T09:00:00Z"},
+    {"query_id": "q-102", "tenant_id": "plant-east", "raw_query": "老型号 180205 替代件 要求双面橡胶密封", "timestamp": "2026-03-15T09:05:00Z"},
+    {"query_id": "q-103", "tenant_id": "plant-south", "raw_query": "NSK 6204ZZ 电机前端盖防尘轴承", "timestamp": "2026-03-15T09:10:00Z"},
+    {"query_id": "q-104", "tenant_id": "plant-west", "raw_query": "圆锥滚子 7206E 对应 SKF 30206J2/Q", "timestamp": "2026-03-15T09:15:00Z"},
+    {"query_id": "q-105", "tenant_id": "plant-north", "raw_query": "调心滚子 53510 主轴备件", "timestamp": "2026-03-15T09:20:00Z"}
+  ]
+}
